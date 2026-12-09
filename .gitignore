@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.DS_Store
+*.log
+# rendered music previews (regenerated from src/game/audio.ts)
+screenshots/*.wav
+.claude/settings.local.json
