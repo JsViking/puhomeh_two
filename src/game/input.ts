@@ -46,6 +46,13 @@ const PAD: [number, Action][] = [
   [13, 'down'],
 ];
 
+/** Anything that can drive the cat: real input or a cutscene script. */
+export interface Controls {
+  down(a: Action): boolean;
+  pressed(a: Action): boolean;
+  consume(a: Action): void;
+}
+
 /** true while the player is using the on-screen touch controls */
 export const touchMode = { on: false };
 
@@ -62,7 +69,7 @@ export function key(a: Action): string {
   return l ? l[touchMode.on ? 1 : 0] : a;
 }
 
-export class Input {
+export class Input implements Controls {
   private virtual = new Set<Action>();
   private keys = new Set<Action>();
   private queued = new Set<Action>();

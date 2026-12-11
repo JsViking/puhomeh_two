@@ -12,7 +12,7 @@ export const enum T {
   Vent = 4,
 }
 
-export type SpawnKind = 'rat' | 'drone' | 'turret' | 'fish' | 'yarn' | 'mouse' | 'boss';
+export type SpawnKind = 'rat' | 'drone' | 'turret' | 'fish' | 'yarn' | 'mouse' | 'boss' | 'pipe';
 
 export interface Spawn {
   kind: SpawnKind;
@@ -108,8 +108,8 @@ export function buildLevel1(): Level {
     c1: 40,
     startCol: 3,
     tint: 0,
-    caption: 'Мур-Сити, 2077 год. Крысиная мафия отключила город от Великой Рыбной Сети...',
-    speech: 'Мяу. Пора за работу.',
+    caption: 'Мур-Сити. Три дня после пожара в Усатовке. След крысиных фургонов ведёт на эти крыши.',
+    speech: 'Семья Хвостини... Начнём с вас.',
   });
   b.ground(0, 15);
   b.ground(19, 39);
@@ -128,7 +128,7 @@ export function buildLevel1(): Level {
   b.spawn('rat', 34, 13);
 
   // ---------------- Panel 2: over the neon market ----------------
-  b.panels.push({ c0: 40, c1: 80, startCol: 42, tint: 0.2, caption: 'Тем временем над неоновым рынком...' });
+  b.panels.push({ c0: 40, c1: 80, startCol: 42, tint: 0.2, caption: 'Неоновый рынок. Крысы торгуют здесь всем — даже тем, что вынесли из Усатовки.' });
   b.ground(40, 47);
   b.plat(49, 51, 11);
   b.ground(53, 66);
@@ -152,7 +152,7 @@ export function buildLevel1(): Level {
   b.spawn('yarn', 72, 13);
 
   // ---------------- Panel 3: vent quarter, moving platforms ----------------
-  b.panels.push({ c0: 80, c1: 120, startCol: 82, tint: 0.4, caption: 'Вентиляционный квартал. Вниз лучше не смотреть.' });
+  b.panels.push({ c0: 80, c1: 120, startCol: 82, tint: 0.4, caption: 'Вентиляционный квартал. Сыроварня уже близко: тянет плесенью и деньгами.' });
   b.ground(80, 86);
   b.mover(87, 93, 12, 12, 80);
   b.block(96, 11, 99, ROWS - 1);
@@ -173,7 +173,7 @@ export function buildLevel1(): Level {
   b.spawn('yarn', 112, 13);
 
   // ---------------- Panel 4: rat mafia lair ----------------
-  b.panels.push({ c0: 120, c1: 160, startCol: 122, tint: 0.6, caption: 'Логово крысиной мафии. Пахнет сыром и проблемами.' });
+  b.panels.push({ c0: 120, c1: 160, startCol: 122, tint: 0.6, caption: 'Задворки Семьи Хвостини. Пахнет сыром и проблемами.' });
   b.ground(120, 159);
   b.block(126, 12, 128, 13);
   b.spikes(131, 134, 13);
@@ -198,14 +198,19 @@ export function buildLevel1(): Level {
   b.spawn('turret', 156, 13);
 
   // ---------------- Panel 5: boss arena ----------------
-  b.panels.push({ c0: 160, c1: 190, startCol: 163, tint: 1, caption: 'Глава последняя: РОБОПЁС-9000!', arena: true });
+  b.panels.push({ c0: 160, c1: 190, startCol: 163, tint: 1, caption: 'Сыроварня «Сырный король». Здесь заседает сам Дон Шмыг.', arena: true });
   b.ground(160, 189);
   b.block(160, 0, 160, 13);
   b.block(189, 0, 189, 13);
   b.plat(165, 168, 10);
   b.plat(181, 184, 10);
   b.prop('sign_danger', 174.5, 4, 40, { flicker: true });
-  b.spawn('boss', 180, 13);
+  // pipes the Don dives into (phase 2)
+  for (const [c, r] of [[164, 13], [175, 13], [186, 13], [166.5, 9], [182.5, 9]]) {
+    b.prop('pipe', c, r, 46);
+    b.spawn('pipe', c, r);
+  }
+  b.spawn('boss', 178, 13);
 
   // tile variants for visual noise
   const variant = new Uint8Array(b.cols * ROWS);

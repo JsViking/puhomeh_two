@@ -162,7 +162,7 @@ export class Player {
   }
 
   update(w: World, dt: number) {
-    const inp = w.input;
+    const inp = w.controls;
     const b = this.body;
     this.t += dt;
 

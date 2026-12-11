@@ -67,11 +67,12 @@ export function drawHud(h: SpriteBatch, R: R, font: Font, w: World, showFps: boo
   const boss = w.boss;
   if (boss && w.bossActive && !boss.dead) {
     const bw = 420;
-    const x = (VIEW_W - bw) / 2;
+    // keep clear of the bottom-left player panel on keyboard layouts
+    const x = touchMode.on ? (VIEW_W - bw) / 2 : Math.max((VIEW_W - bw) / 2, 340);
     const y = VIEW_H - 46;
     box(h, R, x, y, bw, 22, panel);
     const k = Math.max(0, boss.hp / boss.maxHp);
     h.rect(R('white'), x + 3, y + 3, (bw - 6) * k, 16, boss.phase2 ? [1.3, 0.15, 0.25, 1] : [1.1, 0.4, 0.15, 1]);
-    font.draw(h, 'РОБОПЁС-9000', VIEW_W / 2, y - 12, 16, { align: 0.5, color: [1, 0.35, 0.4, 1] });
+    font.draw(h, boss.name, x + bw / 2, y - 12, 16, { align: 0.5, color: [1, 0.35, 0.4, 1] });
   }
 }

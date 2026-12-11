@@ -2,12 +2,12 @@
 // Comic style: thick ink outlines, flat fills, neon accents.
 import type { AtlasBuilder } from '../gpu/atlas';
 
-const INK = '#0b0610';
-type Ctx = CanvasRenderingContext2D;
+export const INK = '#0b0610';
+export type Ctx = CanvasRenderingContext2D;
 
 // ---------------------------------------------------------------- helpers
 
-function ink(ctx: Ctx, fill: string, lw = 2.2) {
+export function ink(ctx: Ctx, fill: string, lw = 2.2) {
   ctx.fillStyle = fill;
   ctx.fill();
   ctx.lineWidth = lw;
@@ -15,7 +15,7 @@ function ink(ctx: Ctx, fill: string, lw = 2.2) {
   ctx.stroke();
 }
 
-function limb(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, w: number, color: string) {
+export function limb(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, w: number, color: string) {
   ctx.lineCap = 'round';
   ctx.beginPath();
   ctx.moveTo(x1, y1);
@@ -29,7 +29,7 @@ function limb(ctx: Ctx, x1: number, y1: number, x2: number, y2: number, w: numbe
 }
 
 /** Fluffy (fur-edged) ellipse path. */
-function fluffy(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, tufts = 14, amp = 0.09, phase = 0) {
+export function fluffy(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, tufts = 14, amp = 0.09, phase = 0) {
   ctx.beginPath();
   const n = 64;
   for (let i = 0; i <= n; i++) {
@@ -43,17 +43,17 @@ function fluffy(ctx: Ctx, cx: number, cy: number, rx: number, ry: number, tufts 
   ctx.closePath();
 }
 
-function circle(ctx: Ctx, x: number, y: number, r: number) {
+export function circle(ctx: Ctx, x: number, y: number, r: number) {
   ctx.beginPath();
   ctx.arc(x, y, r, 0, Math.PI * 2);
 }
 
-function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+export function roundRect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   ctx.beginPath();
   ctx.roundRect(x, y, w, h, r);
 }
 
-function neonText(ctx: Ctx, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center') {
+export function neonText(ctx: Ctx, text: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'center') {
   ctx.save();
   ctx.font = `900 ${size}px "Arial Black", "Helvetica Neue", Arial, sans-serif`;
   ctx.textAlign = align;

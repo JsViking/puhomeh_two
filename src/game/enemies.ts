@@ -20,6 +20,8 @@ export abstract class Enemy {
   t = Math.random() * 10;
   stun = 0; // short hit-stun
   staggerT = 0; // long stagger after a parry / guard break → open for an execution
+  /** called in by a boss (removed when the fight resets) */
+  summoned = false;
   abstract score: number;
   contactDmg = 1;
 
@@ -409,6 +411,7 @@ type BossState =
   | 'dying';
 
 export class Boss extends Enemy {
+  readonly name = 'РОБОПЁС-9000';
   score = 5000;
   state: BossState = 'wait';
   stateT = 0;

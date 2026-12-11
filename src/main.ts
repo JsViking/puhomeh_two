@@ -1,5 +1,7 @@
 import { Font } from './art/font';
+import { buildDonSprites } from './art/don';
 import { buildSprites } from './art/sprites';
+import { buildStory } from './art/story';
 import { AtlasBuilder } from './gpu/atlas';
 import { Background } from './gpu/background';
 import { computeLayout, type Gpu, initGpu, NoWebGPUError, VIEW_H, VIEW_W } from './gpu/device';
@@ -9,10 +11,11 @@ import { SpriteBatch, SpritePipelines } from './gpu/spriteBatch';
 import { Audio } from './game/audio';
 import { drawHud } from './game/hud';
 import { Input, touchMode } from './game/input';
+import { drawEnding, Intro, type IntroGfx } from './game/intro';
 import { TouchControls } from './game/touch';
 import { type Gfx, World } from './game/world';
 
-type State = 'title' | 'play' | 'paused' | 'gameover' | 'victory';
+type State = 'title' | 'intro' | 'play' | 'paused' | 'gameover' | 'victory';
 const STEP = 1 / 60;
 
 function showNoGpu(reason: string) {
@@ -28,6 +31,7 @@ function buildAtlas(): { atlas: AtlasBuilder; font: Font } {
       const atlas = new AtlasBuilder(size);
       const font = new Font(atlas);
       buildSprites(atlas);
+      buildDonSprites(atlas);
       return { atlas, font };
     } catch (e) {
       if (size === 4096) throw e;
@@ -72,6 +76,21 @@ async function main() {
   const audio = new Audio();
   input.onFirstInput = () => audio.unlock();
   const touch = new TouchControls(input);
+
+  // story paintings live in their own atlas (phones get a lighter one)
+  let story: AtlasBuilder;
+  try {
+    story = new AtlasBuilder(touchMode.on ? 2048 : 4096);
+    buildStory(story, touchMode.on ? 1 : 2);
+  } catch {
+    story = new AtlasBuilder(2048);
+    buildStory(story, 1);
+  }
+  const storyTex = story.upload(device);
+  const storyBatch = new SpriteBatch(device, scenePipes, storyTex, sampler, 16);
+  const SR = (n: string) => (n.startsWith('st_') ? story.get(n) : atlas.get(n));
+  let intro: Intro | null = null;
+  const introGfx = (): IntroGfx => ({ page: worldBatch, story: storyBatch, o: overlayBatch, hud: hudBatch, R: SR, font });
   canvas.focus();
 
   let state: State = 'title';
@@ -81,6 +100,14 @@ async function main() {
   let fps = 60;
   let time = 0;
   const gfx: Gfx = { b: worldBatch, o: overlayBatch, R, font };
+
+  const startIntro = () => {
+    intro = new Intro(audio);
+    state = 'intro';
+    stateT = 0;
+    audio.unlock();
+    audio.music('title');
+  };
 
   const newGame = () => {
     world = new World(input, audio, particles);
@@ -107,7 +134,14 @@ async function main() {
     switch (state) {
       case 'title':
         audio.music('title');
-        if (stateT > 0.3 && (input.pressed('start') || input.pressed('jump') || input.pressed('attack'))) newGame();
+        if (stateT > 0.3 && (input.pressed('start') || input.pressed('jump') || input.pressed('attack'))) startIntro();
+        break;
+      case 'intro':
+        intro!.update(dt, input, particles);
+        if (intro!.done) {
+          intro = null;
+          newGame();
+        }
         break;
       case 'play':
         if (input.pressed('pause')) {
@@ -179,13 +213,6 @@ async function main() {
       centerText('Крысы празднуют... пока что.', 258, 18, [0.15, 0.1, 0.2, 1], 0, hudBatch);
       centerText(`Очки: ${world!.player.score}`, 292, 22, [0.15, 0.1, 0.2, 1], 0, hudBatch);
       if (stateT > 1) centerText(touchMode.on ? 'Коснись — ещё раз' : 'ENTER — ещё раз', 328, 18, [0.6, 0.1, 0.5, 1], 0, hudBatch);
-    } else if (state === 'victory') {
-      panelBox(600, 220, 150);
-      centerText('УРОВЕНЬ ПРОЙДЕН!', 200, 44, [0.95, 0.2, 0.55, 1], 3, hudBatch);
-      centerText('Робопёс повержен, Рыбная Сеть спасена.', 248, 18, [0.15, 0.1, 0.2, 1], 0, hudBatch);
-      centerText(`Очки: ${world!.player.score}    Жизней: ${world!.player.lives}`, 282, 22, [0.15, 0.1, 0.2, 1], 0, hudBatch);
-      centerText('Продолжение следует...', 318, 16, [0.4, 0.3, 0.5, 1], 0, hudBatch);
-      if (stateT > 1) centerText(touchMode.on ? 'Коснись — сыграть ещё' : 'ENTER — сыграть ещё', 350, 18, [0.6, 0.1, 0.5, 1], 0, hudBatch);
     }
   }
 
@@ -201,6 +228,9 @@ async function main() {
     },
     get fps() {
       return fps;
+    },
+    get intro() {
+      return intro;
     },
   };
 
@@ -221,8 +251,10 @@ async function main() {
     post.resize(layout.rw, layout.rh);
 
     const w = world as World | null;
-    const playing = w && state !== 'title';
-    const camX = playing ? w.cam.x : time * 70;
+    const storyMode = state === 'intro' || state === 'victory';
+    const playing = w && state !== 'title' && !storyMode;
+    // (the ending keeps the world camera so the rain doesn't jump)
+    const camX = playing || state === 'victory' ? w!.cam.x : storyMode ? 0 : time * 70;
     const camY = 0;
     const shX = playing ? w.shakeX : 0;
     const shY = playing ? w.shakeY : 0;
@@ -232,6 +264,7 @@ async function main() {
       post.snapshot(encoder);
       w.wantSnapshot = false;
     }
+    if (intro?.takeSnapshot()) post.snapshot(encoder);
 
     const simDt = state === 'paused' ? 0 : playing && w.transition > 0 ? 0 : frameDt;
     particles.update(encoder, simDt, time, camX, camY, VIEW_W, VIEW_H, 14 * 32);
@@ -239,8 +272,13 @@ async function main() {
     worldBatch.begin(VIEW_W, VIEW_H, camX, camY, shX, shY, time);
     overlayBatch.begin(VIEW_W, VIEW_H, camX, camY, shX, shY, time);
     hudBatch.begin(VIEW_W, VIEW_H, 0, 0, 0, 0, time);
+    storyBatch.begin(VIEW_W, VIEW_H, 0, 0, 0, 0, time);
 
-    if (playing) {
+    if (state === 'intro' && intro) {
+      intro.draw(introGfx(), time);
+    } else if (state === 'victory' && w) {
+      drawEnding(introGfx(), time, stateT, w.player.score, w.player.lives);
+    } else if (playing) {
       w.draw(gfx);
       w.drawOverlay(gfx);
       drawScreens();
@@ -258,6 +296,7 @@ async function main() {
     const tint = playing ? w.panel.tint : 0.1;
     bg.draw(scenePass, layout.rw, layout.rh, camX, camY, time, tint);
     worldBatch.flush(scenePass);
+    storyBatch.flush(scenePass);
     particles.draw(scenePass);
     overlayBatch.flush(scenePass);
     scenePass.end();
@@ -273,7 +312,8 @@ async function main() {
     finalPass.setViewport(layout.x, layout.y, layout.w, layout.h, 0, 1);
     finalPass.setScissorRect(layout.x, layout.y, layout.w, layout.h);
     let glitch = playing ? w.glitch : 0;
-    if (!playing) {
+    if (state === 'intro' && intro) glitch = intro.glitch;
+    else if (!playing) {
       const g = Math.sin(time * 1.7) * Math.sin(time * 2.9);
       glitch = g > 0.93 ? 0.6 : 0;
     }
@@ -281,7 +321,7 @@ async function main() {
       time,
       glitch,
       bloom: 1.0,
-      transition: playing ? w.transition : 0,
+      transition: playing ? w.transition : state === 'intro' && intro ? intro.transition : 0,
       damage: playing ? w.damage : 0,
       halftone: 0.35,
       fade: 0,

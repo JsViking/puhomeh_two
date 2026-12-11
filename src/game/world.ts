@@ -4,8 +4,9 @@ import { type Particles, PK } from '../gpu/particles';
 import type { SpriteBatch } from '../gpu/spriteBatch';
 import type { Font } from '../art/font';
 import type { Audio } from './audio';
-import { Boss, Drone, Enemy, Rat, Turret } from './enemies';
-import { type Input, key, touchMode } from './input';
+import { type Boss, Drone, Enemy, Rat, Turret } from './enemies';
+import { type Action, type Controls, type Input, key, touchMode } from './input';
+import { RatBoss } from './ratBoss';
 import { buildLevel1, groundYAt, type Level, type MovingPlatformDef, type Panel, T, TILE, tileAt } from './level';
 import { overlap } from './physics';
 import { Player } from './player';
@@ -51,7 +52,7 @@ export class Mover {
   }
 }
 
-export type ProjKind = 'yarn' | 'plasma' | 'missile' | 'shock';
+export type ProjKind = 'yarn' | 'plasma' | 'missile' | 'shock' | 'cheese';
 
 export interface Projectile {
   kind: ProjKind;
@@ -134,6 +135,26 @@ interface Bubble {
   life: number;
 }
 
+/** Scripted "gamepad" for cutscenes: the cat walks where the script says. */
+class ScriptControls implements Controls {
+  held = new Set<Action>();
+  down(a: Action) {
+    return this.held.has(a);
+  }
+  pressed(_a: Action) {
+    return false;
+  }
+  consume(_a: Action) {}
+}
+
+interface ScriptLine {
+  who: 'don' | 'cat' | 'caption';
+  text: string;
+  dur: number;
+  /** runs when the line starts */
+  act?: (w: World) => void;
+}
+
 const HIT_WORDS = ['ВЖИХ!', 'ДЗАНЬ!', 'ХРЯСЬ!', 'ШИНГ!', 'ВЖУХ!', 'КРАК!', 'РУБ!'];
 const BIG_WORDS = ['МЯУ-ХРЯСЬ!', 'КАТАНА!', 'РУБИЛОВО!', 'КЬЯ-А!'];
 
@@ -148,8 +169,19 @@ export class World {
   popups: Popup[] = [];
   texts: FloatText[] = [];
   bubbles: Bubble[] = [];
-  boss: Boss | null = null;
+  boss: RatBoss | Boss | null = null;
   bossActive = false;
+  /** pipes in the boss arena: x = center, y = ground under the pipe */
+  pipes: { x: number; y: number }[] = [];
+  arenaFloor = 14 * TILE;
+  /** cutscene: player input is replaced by the script */
+  cinematic = false;
+  private script = new ScriptControls();
+  private scriptLines: ScriptLine[] = [];
+  private scriptIdx = -1;
+  private scriptT = 0;
+  /** caption box text override (cutscenes) */
+  storyCaption = '';
 
   panelIdx = 0;
   cam = { x: 0, y: 0 };
@@ -197,8 +229,12 @@ export class World {
           this.enemies.push(new Turret(cx, feet));
           break;
         case 'boss':
-          this.boss = new Boss(cx, feet);
+          this.boss = new RatBoss(cx, feet);
           this.enemies.push(this.boss);
+          this.arenaFloor = feet;
+          break;
+        case 'pipe':
+          this.pipes.push({ x: cx, y: feet });
           break;
         default:
           this.pickups.push({ kind: s.kind, x: cx, y: s.row * TILE + TILE / 2, t: Math.random() * 6, vy: 0, dynamic: false, taken: false });
@@ -206,6 +242,11 @@ export class World {
     }
     this.snapCamera();
     this.startPanelStory();
+  }
+
+  /** What drives the cat: the player, or the cutscene script. */
+  get controls(): Controls {
+    return this.cinematic ? this.script : this.input;
   }
 
   get panel(): Panel {
@@ -270,7 +311,7 @@ export class World {
   /** Resolve an incoming attack against the cat: parry, block or take damage. */
   hurtPlayer(dmg: number, fromX: number, o: HitOpts = {}): DefenceResult {
     const p = this.player;
-    if (p.untouchable || this.transition > 0 || this.victory) return 'none';
+    if (p.untouchable || this.transition > 0 || this.victory || this.cinematic) return 'none';
     const frontal = Math.abs(fromX - p.cx) < 6 || Math.sign(fromX - p.cx) === p.facing;
     if (p.blocking && frontal && !o.hazard) {
       if (o.unblockable) {
@@ -429,9 +470,71 @@ export class World {
 
   onBossDefeated() {
     this.bossActive = false;
-    this.victoryT = 0;
+    this.cinematic = true;
+    this.projectiles = [];
+    for (const e of this.enemies) if (e !== this.boss && !e.dead) e.die(this);
     this.audio.music('title');
-    this.say('Мяу. Рыбная Сеть снова онлайн.', () => ({ x: this.player.cx, y: this.player.body.y - 10 }), 3.5);
+    this.slowmo(0.35, 0.8);
+    this.popup('ПОЩАДЫ!', this.boss!.cx, this.boss!.body.y - 30, 1.2);
+    const boss = this.boss as RatBoss;
+    // the interrogation
+    this.scriptLines = [
+      { who: 'don', text: 'Ладно, ладно! Не руби! Это был просто заказ!', dur: 2.8 },
+      { who: 'cat', text: 'Чей заказ? Где жители Усатовки?', dur: 2.4 },
+      { who: 'don', text: 'Нам платили псы... «Церберус»! Сам Бульдор!', dur: 3 },
+      { who: 'don', text: 'Котов везли в порт, на Псарню. А оттуда — в Конуру.', dur: 3.2 },
+      { who: 'cat', text: 'И Пуговку?', dur: 1.8 },
+      { who: 'don', text: 'Всех! Клянусь хвостом! И ещё, кот...', dur: 2.6 },
+      { who: 'don', text: 'Бульдор знал, что ты придёшь. Велел передать: «С возвращением, мой лучший щенок».', dur: 4.2 },
+      { who: 'cat', text: '...', dur: 1.6, act: () => boss.flee(this) },
+      { who: 'caption', text: 'Порт «Псарня». Конура. Бульдор. Пухомех знал эти имена слишком хорошо.', dur: 3.6 },
+      { who: 'cat', text: 'Беги, Шмыг. Я иду за твоим хозяином.', dur: 3 },
+    ];
+    this.scriptIdx = -1;
+    this.scriptT = 0;
+  }
+
+  private updateScript(dt: number) {
+    const p = this.player;
+    const boss = this.boss;
+    this.script.held.clear();
+    if (this.scriptIdx < 0) {
+      // walk up to the Don and face him
+      this.scriptT += dt;
+      if (boss && !boss.dead && p.body.onGround) {
+        const dx = boss.cx - p.cx;
+        if (Math.abs(dx) > 78 && this.scriptT < 3) this.script.held.add(dx > 0 ? 'right' : 'left');
+        else {
+          if (Math.sign(dx) !== p.facing) p.facing = Math.sign(dx) || 1;
+          if (this.scriptT > 1.4) this.nextLine();
+        }
+      }
+      return;
+    }
+    if (this.scriptIdx >= this.scriptLines.length) return;
+    this.scriptT += dt;
+    const line = this.scriptLines[this.scriptIdx];
+    // any action button skips to the next line
+    const skip = this.scriptT > 0.4 && (this.input.pressed('attack') || this.input.pressed('jump') || this.input.pressed('start'));
+    if (this.scriptT > line.dur || skip) this.nextLine();
+  }
+
+  private nextLine() {
+    this.scriptIdx++;
+    this.scriptT = 0;
+    this.storyCaption = '';
+    if (this.scriptIdx >= this.scriptLines.length) {
+      this.victoryT = 0;
+      return;
+    }
+    const line = this.scriptLines[this.scriptIdx];
+    line.act?.(this);
+    const boss = this.boss;
+    if (line.who === 'caption') {
+      this.storyCaption = line.text;
+      this.captionT = 0;
+    } else if (line.who === 'don' && boss) this.say(line.text, () => ({ x: boss.cx + 10, y: boss.body.y - 6 }), line.dur);
+    else this.say(line.text, () => ({ x: this.player.cx, y: this.player.body.y - 10 }), line.dur);
   }
 
   // ------------------------------------------------------------------ panels
@@ -490,9 +593,11 @@ export class World {
     this.slowT = 0;
     this.projectiles = [];
     if (this.panel.arena && this.boss) {
-      // reset the boss fight
+      // reset the boss fight (and send his boys home)
+      for (const e of this.enemies) if (e.summoned) e.remove = true;
+      this.enemies = this.enemies.filter((e) => !e.remove);
       const idx = this.enemies.indexOf(this.boss);
-      const nb = new Boss(this.boss.spawnX, 14 * TILE);
+      const nb = new RatBoss(this.boss.spawnX, this.arenaFloor);
       if (idx >= 0) this.enemies[idx] = nb;
       else this.enemies.push(nb);
       this.boss = nb;
@@ -541,6 +646,7 @@ export class World {
     }
 
     this.captionT += dt;
+    if (this.cinematic) this.updateScript(dt);
     if (this.panelIdx === 0 && this.captionT > 5) this.hint('basics', `${key('attack')} — удар катаной (комбо ×3) · ${key('block')} — блок · ${key('dash')} — рывок · ${key('throw')} — клубок`);
     for (const b of this.bubbles) b.t += dt;
     this.bubbles = this.bubbles.filter((b) => b.t < b.life);
@@ -584,7 +690,7 @@ export class World {
 
     if (this.victoryT >= 0) {
       this.victoryT += dt;
-      if (this.victoryT > 4) this.victory = true;
+      if (this.victoryT > 2) this.victory = true;
     }
   }
 
@@ -621,6 +727,11 @@ export class World {
         if (Math.random() < 0.6) this.particles.emit(pr.x, pr.y, 0, 0, 1.6, 0.4, 1.0, 0.8, 0.25, 6, PK.Trail);
       } else if (pr.kind === 'plasma') {
         if (Math.random() < 0.6) this.particles.emit(pr.x, pr.y, 0, 0, 1.6, 0.3, 0.5, 0.7, 0.2, 7, PK.Trail);
+      } else if (pr.kind === 'cheese') {
+        // lobbed cheese bomb with a sparking fuse
+        if (pr.hostile) pr.vy += 900 * dt;
+        pr.rot += dt * 9 * Math.sign(pr.vx || 1);
+        if (Math.random() < 0.7) this.particles.emit(pr.x + 6, pr.y - 10, (Math.random() - 0.5) * 80, -60 - Math.random() * 60, 2.4, 1.4, 0.4, 1, 0.25, 3, PK.Spark);
       } else if (pr.kind === 'shock') {
         if (Math.random() < 0.8) this.particles.emit(pr.x, pr.y + 10, (Math.random() - 0.5) * 60, -120 - Math.random() * 100, 1.0, 0.6, 2.0, 0.9, 0.4, 3, PK.Spark);
       }
@@ -639,8 +750,13 @@ export class World {
       pr.y += pr.vy * dt;
 
       const t = tileAt(this.level, Math.floor(pr.x / TILE), Math.floor(pr.y / TILE));
-      if (pr.life <= 0 || t === T.Solid || pr.y > this.level.rows * TILE) {
+      const landed = pr.kind === 'cheese' && pr.hostile && pr.vy > 0 && t === T.Plat;
+      if (pr.life <= 0 || t === T.Solid || landed || pr.y > this.level.rows * TILE) {
         pr.dead = true;
+        if (pr.kind === 'cheese') {
+          this.cheeseBlast(pr);
+          continue;
+        }
         if (t === T.Solid) {
           this.particles.burst(pr.x, pr.y, 14, 260, pr.hostile ? [2, 0.5, 0.6] : [2, 0.6, 1.4], { size: 2.2, life: 0.35 });
           if (pr.kind === 'missile') this.explode(pr.x, pr.y, 0.6);
@@ -654,7 +770,8 @@ export class World {
           if (res === 'hit') {
             if (pr.kind !== 'shock') pr.dead = true;
             if (pr.kind === 'missile') this.explode(pr.x, pr.y, 0.6);
-          }
+            if (pr.kind === 'cheese') this.cheeseBlast(pr, false);
+          } else if (res === 'block' && pr.kind === 'cheese') this.cheeseBlast(pr, false);
         }
       } else {
         for (const e of this.enemies) {
@@ -663,6 +780,7 @@ export class World {
           if (overlap(pr.x - pr.r, pr.y - pr.r, pr.r * 2, pr.r * 2, b.x, b.y, b.w, b.h)) {
             const res = e.hit(this, pr.dmg, Math.sign(pr.vx), 160, pr.owner !== undefined);
             if (res === 'hit') this.impact(pr.x, pr.y, 'small', Math.sign(pr.vx));
+            if (pr.kind === 'cheese') this.cheeseBlast(pr, false);
             pr.dead = true;
             break;
           }
@@ -670,6 +788,18 @@ export class World {
       }
     }
     this.projectiles = this.projectiles.filter((pr) => !pr.dead);
+  }
+
+  /** Cheese bomb goes off: visual + (if it landed) a small blast around it. */
+  private cheeseBlast(pr: Projectile, hurts = true) {
+    this.explode(pr.x, pr.y - 6, 0.7);
+    this.audio.play('boom');
+    this.particles.burst(pr.x, pr.y, 18, 320, [2.2, 1.7, 0.4], { kind: PK.Debris, size: 4, life: 0.8, dir: -Math.PI / 2, spread: 2.2 });
+    if (Math.random() < 0.5) this.popup('ХЛОП!', pr.x, pr.y - 36, 0.7);
+    const p = this.player;
+    if (hurts && pr.hostile && !p.dead && overlap(pr.x - 42, pr.y - 50, 84, 60, p.body.x, p.body.y, p.body.w, p.body.h)) {
+      this.hurtPlayer(1, pr.x, { contact: true });
+    }
   }
 
   private updatePickups(dt: number) {
@@ -814,6 +944,10 @@ export class World {
           b.draw(R('missile'), pr.x, pr.y, 28, 12, { rot: pr.rot });
           b.draw(R('glow'), pr.x - Math.cos(pr.rot) * 14, pr.y - Math.sin(pr.rot) * 14, 22, 22, { additive: true, color: [2.4, 1.0, 0.3, 1] });
           break;
+        case 'cheese':
+          b.draw(R('cheese'), pr.x, pr.y, 26, 22, { rot: pr.rot * 0.3, flip: pr.vx < 0 });
+          b.draw(R('glow'), pr.x + 6, pr.y - 10, 20, 20, { additive: true, color: pr.hostile ? [2.6, 1.4, 0.3, 1] : [0.4, 1.8, 2.6, 1] });
+          break;
         case 'shock':
           b.draw(R('shock'), pr.x, pr.y + 2, 56, 30, { additive: true, color: [1.0, 0.7, 2.2, 1], flip: pr.vx < 0 });
           b.draw(R('glow'), pr.x, pr.y + 10, 60, 30, { additive: true, color: [0.6, 0.4, 1.6, 1] });
@@ -869,9 +1003,11 @@ export class World {
     }
 
     // caption box (screen space)
-    if (this.captionT < 6 && this.transition === 0) {
-      const a = Math.min(1, this.captionT * 3, (6 - this.captionT) * 2);
-      const lines = font.wrap(this.panel.caption, 16, 380);
+    const capText = this.storyCaption || this.panel.caption;
+    const capLife = this.storyCaption ? 99 : 6;
+    if (this.captionT < capLife && this.transition === 0) {
+      const a = Math.min(1, this.captionT * 3, (capLife - this.captionT) * 2);
+      const lines = font.wrap(capText, 16, 380);
       const w = Math.max(...lines.map((l) => font.measure(l, 16))) + 28;
       const h = lines.length * 22 + 18;
       const x = 22;
