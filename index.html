@@ -63,12 +63,13 @@
       .tbtn[data-act="throw"] { border-color: rgba(255, 140, 220, 0.9); }
       .tbtn.on { background: rgba(255, 255, 255, 0.45); transform: scale(0.94); }
       #touch.playing .tbtn { display: flex; }
-      .tbtn.pause, .tbtn.mute {
+      .tbtn.pause, .tbtn.mute, .tbtn.hints {
         display: flex; width: 46px; height: 46px; font-size: 16px;
         top: calc(10px + env(safe-area-inset-top)); bottom: auto;
       }
       .tbtn.pause { right: calc(12px + env(safe-area-inset-right)); }
       .tbtn.mute { right: calc(66px + env(safe-area-inset-right)); }
+      .tbtn.hints { right: calc(120px + env(safe-area-inset-right)); }
       #rotate {
         display: none; position: fixed; inset: 0; z-index: 10; background: #140a20; color: #fff;
         align-items: center; justify-content: center; text-align: center; flex-direction: column; gap: 18px;

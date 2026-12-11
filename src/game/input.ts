@@ -1,4 +1,4 @@
-export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'block' | 'throw' | 'dash' | 'pause' | 'start' | 'mute' | 'fps';
+export type Action = 'left' | 'right' | 'up' | 'down' | 'jump' | 'attack' | 'block' | 'throw' | 'dash' | 'pause' | 'start' | 'mute' | 'fps' | 'hints';
 
 // Layout: right hand on the arrows (movement), left hand on Z X C / A (actions).
 // Uses KeyboardEvent.code, so it works the same on the Russian layout (Я Ч С / Ф).
@@ -26,6 +26,7 @@ const KEYMAP: Record<string, Action[]> = {
   NumpadEnter: ['start'],
   KeyM: ['mute'],
   KeyF: ['fps'],
+  KeyH: ['hints'],
 };
 
 // gamepad (standard mapping)
@@ -63,6 +64,26 @@ const KEY_LABEL: Partial<Record<Action, [string, string]>> = {
   throw: ['C', 'КЛУБОК'],
   jump: ['Z', 'ПРЫЖОК'],
 };
+/** Player settings that survive a reload. */
+const HINTS_KEY = 'kotiki.hints';
+export const settings = {
+  hints: (() => {
+    try {
+      return localStorage.getItem(HINTS_KEY) !== 'off';
+    } catch {
+      return true;
+    }
+  })(),
+  setHints(on: boolean) {
+    this.hints = on;
+    try {
+      localStorage.setItem(HINTS_KEY, on ? 'on' : 'off');
+    } catch {
+      /* private mode */
+    }
+  },
+};
+
 /** Name of the control for an action, for hints: "S" on keyboard, "БЛОК" on touch. */
 export function key(a: Action): string {
   const l = KEY_LABEL[a];

@@ -470,7 +470,7 @@ function village(ctx: Ctx) {
     ctx.fillStyle = '#120c1c';
     ctx.fillRect(x, 408, 9, 80);
   }
-  // grandma, Пухомех, Пуговка on the pier, looking at the moon
+  // grandma, Пухомех, Пельмешка on the pier, looking at the moon
   catBack(ctx, 612, 392, { s: 1.05, shawl: true, rim: 'rgba(255,220,160,0.9)', tail: -6 });
   catBack(ctx, 672, 392, { s: 1.15, band: true, rim: 'rgba(255,220,160,0.9)' });
   catBack(ctx, 724, 392, { s: 0.7, bow: true, rim: 'rgba(255,220,160,0.9)', tail: 4 });
@@ -535,7 +535,7 @@ function crystal(ctx: Ctx) {
   }
   ctx.fillStyle = '#0e0818';
   ctx.fillRect(0, 400, 460, 80);
-  // little Пуговка purring at the crystals
+  // little Пельмешка purring at the crystals
   catBack(ctx, 84, 404, { s: 0.75, bow: true, rim: 'rgba(130,245,255,0.95)', tail: 6 });
   ctx.restore();
 
@@ -711,7 +711,7 @@ function raid(ctx: Ctx) {
   frame(ctx);
 }
 
-// ---------------------------------------------------------------- 4. Пуговка
+// ---------------------------------------------------------------- 4. Пельмешка
 
 function puggy(ctx: Ctx) {
   // inside the van: dark, cage bars, fire glow through the door gap
@@ -739,7 +739,7 @@ function puggy(ctx: Ctx) {
   for (let y = 50; y < 450; y += 60) ctx.fillRect(572, y, 86, 8);
   glowDisc(ctx, 670, 240, 160, 'rgba(255,120,40,0.45)');
 
-  // Пуговка
+  // Пельмешка
   ctx.save();
   ctx.translate(300, 300);
   // body

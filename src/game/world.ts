@@ -5,7 +5,7 @@ import type { SpriteBatch } from '../gpu/spriteBatch';
 import type { Font } from '../art/font';
 import type { Audio } from './audio';
 import { type Boss, Drone, Enemy, Rat, Turret } from './enemies';
-import { type Action, type Controls, type Input, key, touchMode } from './input';
+import { type Action, type Controls, type Input, key, settings, touchMode } from './input';
 import { RatBoss } from './ratBoss';
 import { buildLevel1, groundYAt, type Level, type MovingPlatformDef, type Panel, T, TILE, tileAt } from './level';
 import { overlap } from './physics';
@@ -155,6 +155,7 @@ interface ScriptLine {
   act?: (w: World) => void;
 }
 
+const HINT_LIFE = 5;
 const HIT_WORDS = ['ВЖИХ!', 'ДЗАНЬ!', 'ХРЯСЬ!', 'ШИНГ!', 'ВЖУХ!', 'КРАК!', 'РУБ!'];
 const BIG_WORDS = ['МЯУ-ХРЯСЬ!', 'КАТАНА!', 'РУБИЛОВО!', 'КЬЯ-А!'];
 
@@ -202,6 +203,7 @@ export class World {
   private hintQueue: string[] = [];
   private hintText = '';
   private hintT = 0;
+  private hintLife = HINT_LIFE;
   victory = false;
   victoryT = -1;
   gfx!: Gfx;
@@ -447,8 +449,9 @@ export class World {
     this.slowT = dur;
   }
 
+  /** Tutorial hint: only in the first location, once each, and only while hints are on. */
   hint(key: string, text: string) {
-    if (this.hintsShown.has(key)) return;
+    if (!settings.hints || this.panelIdx > 0 || this.hintsShown.has(key)) return;
     this.hintsShown.add(key);
     this.hintQueue.push(text);
   }
@@ -483,7 +486,7 @@ export class World {
       { who: 'cat', text: 'Чей заказ? Где жители Усатовки?', dur: 2.4 },
       { who: 'don', text: 'Нам платили псы... «Церберус»! Сам Бульдор!', dur: 3 },
       { who: 'don', text: 'Котов везли в порт, на Псарню. А оттуда — в Конуру.', dur: 3.2 },
-      { who: 'cat', text: 'И Пуговку?', dur: 1.8 },
+      { who: 'cat', text: 'И Пельмешку?', dur: 1.8 },
       { who: 'don', text: 'Всех! Клянусь хвостом! И ещё, кот...', dur: 2.6 },
       { who: 'don', text: 'Бульдор знал, что ты придёшь. Велел передать: «С возвращением, мой лучший щенок».', dur: 4.2 },
       { who: 'cat', text: '...', dur: 1.6, act: () => boss.flee(this) },
@@ -563,10 +566,22 @@ export class World {
     return Math.max(p.c0 * TILE, Math.min(p.c1 * TILE - VIEW_W, x));
   }
 
+  /** H / "?" button: turn the tutorial hints on or off, with a short notice. */
+  toggleHints() {
+    settings.setHints(!settings.hints);
+    this.hintQueue.length = 0;
+    this.hintText = settings.hints ? `Подсказки включены (${touchMode.on ? '?' : 'H'})` : `Подсказки выключены (${touchMode.on ? '?' : 'H'})`;
+    this.hintT = 0;
+    this.hintLife = 1.8;
+  }
+
   private nextPanel() {
     this.wantSnapshot = true; // main loop copies the last rendered frame before drawing the new one
     this.transition = 0.0001;
     this.panelIdx++;
+    // tutorial is over after the first location
+    this.hintQueue.length = 0;
+    this.hintText = '';
     const s = this.panelStartPos();
     this.player.body.x = s.x;
     this.player.body.y = s.y;
@@ -619,12 +634,15 @@ export class World {
     }
     // tutorial hints
     this.hintT += realDt;
-    if (this.hintT > 5.5 || !this.hintText) {
-      const next = this.hintQueue.shift();
+    const captionUp = !this.storyCaption && this.captionT < 6;
+    if (this.hintT > this.hintLife || !this.hintText) {
+      // wait for the panel caption to go: they share the top of the screen
+      const next = captionUp ? undefined : this.hintQueue.shift();
       if (next) {
         this.hintText = next;
         this.hintT = 0;
-      } else if (this.hintT > 5.5) this.hintText = '';
+        this.hintLife = HINT_LIFE;
+      } else if (this.hintT > this.hintLife) this.hintText = '';
     }
     const dt = realDt * this.timeScale;
     this.time += dt;
@@ -986,19 +1004,19 @@ export class World {
     }
     for (const bub of this.bubbles) this.drawBubble(g, bub);
 
-    // tutorial hint banner (screen space, bottom center)
+    // tutorial hint banner (screen space, top center — the panel caption is gone by then)
     if (this.hintText) {
-      const a = Math.min(1, this.hintT * 4, (5.5 - this.hintT) * 3);
+      const a = Math.min(1, this.hintT * 4, (this.hintLife - this.hintT) * 3);
       if (a > 0) {
-        const lines = font.wrap(this.hintText, 16, 520);
-        const w = Math.max(...lines.map((l) => font.measure(l, 16))) + 30;
-        const h = lines.length * 22 + 14;
+        const lines = font.wrap(this.hintText, 15, 500);
+        const w = Math.max(...lines.map((l) => font.measure(l, 15))) + 30;
+        const h = lines.length * 21 + 14;
         const x = (VIEW_W - w) / 2;
-        const y = 448 - h;
+        const y = touchMode.on ? 70 : 16;
         const white = R('white');
         o.rect(white, x - 3, y - 3, w + 6, h + 6, [1.6, 0.3, 0.9, a], true);
         o.rect(white, x, y, w, h, [0.08, 0.03, 0.14, a * 0.95], true);
-        lines.forEach((l, i) => font.draw(o, l, VIEW_W / 2, y + 18 + i * 22, 16, { align: 0.5, screen: true, color: [1, 0.95, 0.8, a] }));
+        lines.forEach((l, i) => font.draw(o, l, VIEW_W / 2, y + 18 + i * 21, 15, { align: 0.5, screen: true, color: [1, 0.95, 0.8, a] }));
       }
     }
 

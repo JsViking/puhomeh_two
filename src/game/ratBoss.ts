@@ -14,7 +14,7 @@ import type { World } from './world';
 
 const GRAV = 1900;
 const BOMB_G = 900;
-const PHASE2_HP = 18;
+const PHASE2_HP = 14;
 
 type St =
   | 'wait'
@@ -59,7 +59,7 @@ export class RatBoss extends Enemy {
   private talkStep = 0;
 
   constructor(cx: number, feetY: number) {
-    super(cx - 55, feetY - 150, 110, 150, 40);
+    super(cx - 55, feetY - 150, 110, 150, 32);
     this.spawnX = cx;
     this.hittable = false;
     this.contactDmg = 0;
@@ -154,7 +154,7 @@ export class RatBoss extends Enemy {
     const b = this.body;
     const p = w.player;
     const dx = p.cx - this.cx;
-    const rage = this.phase2 ? 1.2 : this.hp < 30 ? 1.12 : 1;
+    const rage = this.phase2 ? 1.08 : this.hp < 22 ? 1.05 : 1;
 
     switch (this.state) {
       case 'wait':
@@ -191,7 +191,7 @@ export class RatBoss extends Enemy {
           w.bossActive = true;
           w.audio.music('boss');
           w.hint('boss', `Белая вспышка — удар можно парировать (${key('block')}). Красная — не блокируется: уклоняйся рывком (${key('dash')})!`);
-          this.summonCd = 1.5;
+          this.summonCd = 7;
         }
         return;
       }
@@ -261,7 +261,7 @@ export class RatBoss extends Enemy {
       case 'idle': {
         b.vx *= Math.pow(0.01, dt);
         this.facing = dx > 0 ? 1 : -1;
-        if (this.stateT > 0.75 / rage) {
+        if (this.stateT > 1.05 / rage) {
           const close = Math.abs(dx) < 200;
           const opts = close ? ['claw', 'claw', 'ram', 'cannon'] : ['walk', 'cannon', 'ram', 'cannon'];
           const boys = w.enemies.filter((e) => e.summoned && !e.dead).length;
@@ -293,7 +293,7 @@ export class RatBoss extends Enemy {
         break;
       case 'clawPrep':
         b.vx = 0;
-        if (this.stateT > 0.6 / rage) {
+        if (this.stateT > 0.8 / rage) {
           this.set('claw');
           b.vx = this.facing * 260;
           w.audio.play('swipe');
@@ -304,7 +304,7 @@ export class RatBoss extends Enemy {
         this.walkPh += dt * 6;
         const hx = this.facing > 0 ? this.cx + 30 : this.cx - 30 - 100;
         if (!this.hitDone && this.stateT < 0.22 && overlap(hx, this.feet - 120, 100, 90, p.body.x, p.body.y, p.body.w, p.body.h)) {
-          const res = w.hurtPlayer(2, this.cx, { source: this, guardDmg: 50 });
+          const res = w.hurtPlayer(1, this.cx, { source: this, guardDmg: 40 });
           if (res !== 'none') this.hitDone = true;
         }
         if (this.stateT > 0.5 && this.state === 'claw') this.set('idle');
@@ -314,13 +314,13 @@ export class RatBoss extends Enemy {
         b.vx = 0;
         this.facing = dx > 0 ? 1 : -1;
         if (Math.random() < 0.6) w.particles.burst(this.cx - this.facing * 40, this.feet - 70, 2, 160, [0.9, 0.9, 1], { kind: PK.Glow, size: 8, dir: -Math.PI / 2, spread: 0.8, life: 0.5 });
-        if (this.stateT > 0.7 / rage) {
+        if (this.stateT > 0.95 / rage) {
           this.set('ram');
           w.audio.play('dash');
         }
         break;
       case 'ram':
-        b.vx = this.facing * 520 * rage;
+        b.vx = this.facing * 460 * rage;
         this.walkPh += dt * 16;
         if (Math.random() < 0.6) w.particles.burst(this.cx - this.facing * 50, this.feet - 4, 2, 120, [2, 0.7, 0.2], { size: 3, life: 0.4 });
         if (b.hitWall !== 0 || this.stateT > 2.4) {
@@ -338,7 +338,7 @@ export class RatBoss extends Enemy {
         this.facing = dx > 0 ? 1 : -1;
         if (this.stateT > 0.55) {
           this.set('cannon');
-          const n = this.hp < 30 ? 4 : 3;
+          const n = 3;
           for (let i = 0; i < n; i++) this.lob(w, this.cx - this.facing * 34, this.body.y + 20, p.cx + (i - (n - 1) / 2) * 70, 0.75 + i * 0.18);
           w.audio.play('throw');
           w.audio.play('boom');
@@ -361,13 +361,13 @@ export class RatBoss extends Enemy {
             w.enemies.push(r);
           }
           w.audio.play('meow');
-          this.summonCd = 11;
+          this.summonCd = 16;
           this.set('idle');
         }
         break;
       case 'stun':
         b.vx = 0;
-        if (this.stateT > 1.4 / rage && this.staggerT <= 0) this.set('idle');
+        if (this.stateT > 2.0 / rage && this.staggerT <= 0) this.set('idle');
         break;
     }
     b.vy = Math.min(b.vy + GRAV * dt, 1000);
@@ -376,7 +376,7 @@ export class RatBoss extends Enemy {
 
     // body contact: the ram can't be blocked
     if (this.contactDmg > 0 && !p.dead && overlap(b.x + 10, b.y + 40, b.w - 20, b.h - 40, p.body.x, p.body.y, p.body.w, p.body.h)) {
-      if (this.state === 'ram') w.hurtPlayer(2, this.cx, { unblockable: true });
+      if (this.state === 'ram') w.hurtPlayer(1, this.cx, { unblockable: true });
       else w.hurtPlayer(1, this.cx, { contact: true });
     }
   }
@@ -399,7 +399,7 @@ export class RatBoss extends Enemy {
       case 'ridle': {
         b.vx *= Math.pow(0.001, dt);
         this.facing = dx > 0 ? 1 : -1;
-        if (this.stateT > 0.5 / rage) {
+        if (this.stateT > 0.8 / rage) {
           const close = Math.abs(dx) < 130 && Math.abs(p.cy - this.cy) < 80;
           const opts = close ? ['stab', 'stab', 'hide', 'throw'] : ['run', 'throw', 'hide', 'run'];
           let pick = opts[Math.floor(Math.random() * opts.length)];
@@ -420,7 +420,7 @@ export class RatBoss extends Enemy {
         break;
       case 'stabPrep':
         b.vx = 0;
-        if (this.stateT > 0.45 / rage) {
+        if (this.stateT > 0.6 / rage) {
           this.set('stab');
           b.vx = this.facing * 420;
           w.audio.play('swipe');
@@ -439,7 +439,7 @@ export class RatBoss extends Enemy {
       case 'throwPrep':
         b.vx = 0;
         this.facing = dx > 0 ? 1 : -1;
-        if (this.stateT > 0.35) {
+        if (this.stateT > 0.5) {
           this.set('throw');
           for (let i = 0; i < 2; i++) this.lob(w, this.cx + this.facing * 10, this.body.y + 4, p.cx + (i ? 50 : -30) * this.facing, 0.6 + i * 0.2);
           w.audio.play('throw');
@@ -474,13 +474,13 @@ export class RatBoss extends Enemy {
       case 'pop':
         if (b.onGround && this.stateT > 0.15) {
           b.vx = 0;
-          if (Math.random() < 0.55) this.set('throwPrep');
+          if (Math.random() < 0.3) this.set('throwPrep');
           else this.set('ridle');
         }
         break;
       case 'stun':
         b.vx = 0;
-        if (this.stateT > 1.2 && this.staggerT <= 0) this.set('ridle');
+        if (this.stateT > 1.8 && this.staggerT <= 0) this.set('ridle');
         break;
     }
     if (grav) {

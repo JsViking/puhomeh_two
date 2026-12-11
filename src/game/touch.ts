@@ -33,7 +33,8 @@ export class TouchControls {
       <div class="tbtn" data-act="dash" style="--x:44px;--y:148px">РЫВОК</div>
       <div class="tbtn small" data-act="throw" style="--x:218px;--y:30px">КЛУБОК</div>
       <div class="tbtn pause" data-act="pause">II</div>
-      <div class="tbtn mute" data-act="mute">♪</div>`;
+      <div class="tbtn mute" data-act="mute">♪</div>
+      <div class="tbtn hints" data-act="hints">?</div>`;
     document.body.appendChild(root);
     this.root = root;
     this.base = root.querySelector('.stick-base')!;
@@ -73,7 +74,7 @@ export class TouchControls {
 
   private btnAt(x: number, y: number): Btn | null {
     for (const b of this.btns) {
-      if (!this.playing && b.act !== 'pause' && b.act !== 'mute') continue;
+      if (!this.playing && b.act !== 'pause' && b.act !== 'mute' && b.act !== 'hints') continue;
       const r = b.el.getBoundingClientRect();
       // generous hit box (thumbs are fat)
       const pad = 10;
@@ -93,7 +94,7 @@ export class TouchControls {
     }
     const b = this.btnAt(e.clientX, e.clientY);
     if (b) {
-      if (b.act === 'pause' || b.act === 'mute') {
+      if (b.act === 'pause' || b.act === 'mute' || b.act === 'hints') {
         this.input.tap(b.act);
         this.ptrs.set(e.pointerId, { kind: 'btn', act: null });
       } else this.ptrs.set(e.pointerId, { kind: 'btn', act: b.act });
@@ -128,7 +129,7 @@ export class TouchControls {
     } else if (p.act) {
       // slide between action buttons
       const b = this.btnAt(e.clientX, e.clientY);
-      if (b && b.act !== 'pause' && b.act !== 'mute') p.act = b.act;
+      if (b && b.act !== 'pause' && b.act !== 'mute' && b.act !== 'hints') p.act = b.act;
     }
     this.sync();
   }

@@ -10,7 +10,7 @@ import { PostFx, SCENE_FORMAT } from './gpu/postfx';
 import { SpriteBatch, SpritePipelines } from './gpu/spriteBatch';
 import { Audio } from './game/audio';
 import { drawHud } from './game/hud';
-import { Input, touchMode } from './game/input';
+import { Input, settings, touchMode } from './game/input';
 import { drawEnding, Intro, type IntroGfx } from './game/intro';
 import { TouchControls } from './game/touch';
 import { type Gfx, World } from './game/world';
@@ -130,6 +130,7 @@ async function main() {
     stateT += dt;
     if (input.pressed('mute')) audio.toggleMute();
     if (input.pressed('fps')) showFps = !showFps;
+    if (input.pressed('hints') && world) world.toggleHints();
 
     switch (state) {
       case 'title':
@@ -190,7 +191,7 @@ async function main() {
     } else {
     centerText('← → — бег    ↑ / Z / ПРОБЕЛ — прыжок (двойной)    ↓ + прыжок — спрыгнуть    A / SHIFT — рывок', 466, 13, [0.9, 0.9, 1, 1]);
     centerText('X — катана (комбо ×3)    S — блок    S в момент удара — ПАРИРОВАНИЕ    C — клубок', 486, 13, [0.9, 0.9, 1, 1]);
-    centerText('Оглушённого врага добей X — КАЗНЬ    S + X — Неоновый разрез (50 фокуса)    ESC — пауза    M — звук', 506, 13, [1, 0.75, 0.9, 1]);
+    centerText('Оглушённого врага добей X — КАЗНЬ    S + X — Неоновый разрез (50 фокуса)    ESC — пауза    M — звук    H — подсказки', 506, 13, [1, 0.75, 0.9, 1]);
     }
     font.draw(o, 'WebGPU · WGSL · compute-частицы · bloom', 14, VIEW_H - 14, 11, { screen: true, color: [0.6, 0.6, 0.8, 1] });
   }
@@ -204,9 +205,10 @@ async function main() {
 
   function drawScreens() {
     if (state === 'paused') {
-      panelBox(360, 120, 200);
+      panelBox(360, 140, 200);
       centerText('ПАУЗА', 245, 48, [0.9, 0.1, 0.45, 1], 0, hudBatch);
       centerText(touchMode.on ? 'Коснись — продолжить' : 'ESC — продолжить', 292, 16, [0.15, 0.1, 0.2, 1], 0, hudBatch);
+      centerText(`Подсказки: ${settings.hints ? 'вкл' : 'выкл'} (${touchMode.on ? '?' : 'H'})`, 318, 14, [0.4, 0.2, 0.5, 1], 0, hudBatch);
     } else if (state === 'gameover') {
       panelBox(560, 190, 170);
       centerText('ВСЕ 9 ЖИЗНЕЙ ПОТРАЧЕНЫ', 215, 34, [0.9, 0.1, 0.2, 1], 0, hudBatch);
